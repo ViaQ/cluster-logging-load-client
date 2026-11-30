@@ -23,4 +23,5 @@ type Options struct {
 	StartSignalFile      string
 	Duration             time.Duration
 	SentCountFile        string
+	WebListenAddress     string
 }

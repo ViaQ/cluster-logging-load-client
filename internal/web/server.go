@@ -39,6 +39,14 @@ func NewServer(cfg ServerConfig, log logrus.FieldLogger, registry prometheus.Gat
 }
 
 func (s *Server) Start(ctx context.Context, wg *sync.WaitGroup, errCh chan<- error) {
+	if s.listenAddress == "" {
+		// An empty listen address disables the server, so several loaders
+		// can share one pod (and therefore one network namespace)
+		// without fighting over the default port.
+		s.log.Debug("Web server disabled: no listen address configured.")
+		return
+	}
+
 	wg.Add(1)
 	go func() {
 		<-ctx.Done()

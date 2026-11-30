@@ -48,6 +48,7 @@ func init() {
 	pflag.StringVar(&opts.StartSignalFile, "start-signal-file", "", "When set, wait until this file exists before emitting any logs.")
 	pflag.DurationVar(&opts.Duration, "duration", 0, "Emit logs for this long, then idle forever. 0 means unlimited.")
 	pflag.StringVar(&opts.SentCountFile, "sent-count-file", "", "When set (with --duration), write the total emitted line count to this file when emission ends.")
+	pflag.StringVar(&opts.WebListenAddress, "web-listen-address", ":8081", "Address the metrics web server listens on. Set to an empty string to disable the server, e.g. when running several loaders in one pod.")
 
 	pflag.Parse()
 }
@@ -95,7 +96,7 @@ func main() {
 		components := []internal.Component{
 			logGenerator,
 			web.NewServer(web.ServerConfig{
-				ListenAddress: ":8081",
+				ListenAddress: opts.WebListenAddress,
 			}, log.StandardLogger(), registry),
 		}
 
