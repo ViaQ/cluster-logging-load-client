@@ -70,6 +70,7 @@ func (s *Server) Start(ctx context.Context, wg *sync.WaitGroup, errCh chan<- err
 			if err := s.server.ListenAndServeTLS(tls.CertificateFile, tls.KeyFile); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				errCh <- err
 			}
+			return
 		}
 
 		s.log.Infof("Starting server on %s", s.listenAddress)

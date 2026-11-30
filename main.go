@@ -105,9 +105,15 @@ func main() {
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer cancel()
 
+		// fatalSeen is written only by the loop goroutine and read after
+		// <-fatalDone, so the channel close orders the access.
+		fatalSeen := false
+		fatalDone := make(chan struct{})
 		go func() {
+			defer close(fatalDone)
 			for err := range errCh {
 				log.Errorf("Fatal error: %v", err)
+				fatalSeen = true
 				cancel()
 			}
 		}()
@@ -119,7 +125,15 @@ func main() {
 		log.Debug("All components running.")
 		wg.Wait()
 		close(errCh)
+		<-fatalDone
 		log.Debug("All components stopped.")
+		if fatalSeen {
+			// Surface component failures in the exit status: orchestrators
+			// (Kubernetes restart policies, test harnesses) must see them.
+			// Previously a failed component still exited 0, which made a
+			// crashed loader pod look "Completed".
+			os.Exit(1)
+		}
 	case "query":
 		querierOpts := querier.Options{
 			Client:               querier.ClientType(opts.Destination),
