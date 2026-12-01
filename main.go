@@ -48,6 +48,7 @@ func init() {
 	pflag.StringVar(&opts.StartSignalFile, "start-signal-file", "", "When set, wait until this file exists before emitting any logs.")
 	pflag.DurationVar(&opts.Duration, "duration", 0, "Emit logs for this long, then idle forever. 0 means unlimited.")
 	pflag.StringVar(&opts.SentCountFile, "sent-count-file", "", "When set (with --duration), write the total emitted line count to this file when emission ends.")
+	pflag.StringVar(&opts.WebListenAddress, "web-listen-address", ":8081", "Address the metrics web server listens on. Set to an empty string to disable the server, e.g. when running several loaders in one pod.")
 
 	pflag.Parse()
 }
@@ -95,7 +96,7 @@ func main() {
 		components := []internal.Component{
 			logGenerator,
 			web.NewServer(web.ServerConfig{
-				ListenAddress: ":8081",
+				ListenAddress: opts.WebListenAddress,
 			}, log.StandardLogger(), registry),
 		}
 
@@ -104,9 +105,15 @@ func main() {
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer cancel()
 
+		// fatalSeen is written only by the loop goroutine and read after
+		// <-fatalDone, so the channel close orders the access.
+		fatalSeen := false
+		fatalDone := make(chan struct{})
 		go func() {
+			defer close(fatalDone)
 			for err := range errCh {
 				log.Errorf("Fatal error: %v", err)
+				fatalSeen = true
 				cancel()
 			}
 		}()
@@ -118,7 +125,15 @@ func main() {
 		log.Debug("All components running.")
 		wg.Wait()
 		close(errCh)
+		<-fatalDone
 		log.Debug("All components stopped.")
+		if fatalSeen {
+			// Surface component failures in the exit status: orchestrators
+			// (Kubernetes restart policies, test harnesses) must see them.
+			// Previously a failed component still exited 0, which made a
+			// crashed loader pod look "Completed".
+			os.Exit(1)
+		}
 	case "query":
 		querierOpts := querier.Options{
 			Client:               querier.ClientType(opts.Destination),
